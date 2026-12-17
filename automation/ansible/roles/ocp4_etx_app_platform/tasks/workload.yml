@@ -75,6 +75,9 @@
       openshift_gitops_user: "admin"
       openshift_gitops_password: "{{ openshift_gitops_admin_password }}"
 
+- name: Prepare safe OLM RBAC before Argo creates RHACS Central
+  ansible.builtin.include_tasks: olm_role_aggregation.yml
+
 - name: Deploy app-of-apps
   ansible.builtin.include_tasks: app_of_apps.yml
 

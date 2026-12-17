@@ -1,0 +1,39 @@
+---
+# RHSB-2026-022: do not give the default admin/edit roles access to
+# operator-owned resources via OLM. RHACS can permanently taint a Central
+# created while those grants are present, so this must run before app-of-apps.
+- name: Disable OLM-generated role aggregation
+  kubernetes.core.k8s:
+    state: present
+    merge_type: merge
+    definition:
+      apiVersion: operators.coreos.com/v1
+      kind: OLMConfig
+      metadata:
+        name: cluster
+      spec:
+        features:
+          roleAggregation:
+            disable: true
+
+# Other installed operators may retain aggregation labels until their next
+# lifecycle event; only the Central grants are a prerequisite for RHACS.
+- name: Wait for OLM to remove generated Central grants from admin and edit
+  kubernetes.core.k8s_info:
+    api_version: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    label_selectors:
+      - olm.managed=true
+      - "rbac.authorization.k8s.io/aggregate-to-{{ item }}"
+  loop:
+    - admin
+    - edit
+  register: r_olm_aggregate_roles
+  until:
+    - r_olm_aggregate_roles is succeeded
+    - >-
+      r_olm_aggregate_roles.resources
+      | selectattr('metadata.name', 'match', '^centrals[.]platform[.]stackrox[.]io-')
+      | list | length == 0
+  retries: 30
+  delay: 10
